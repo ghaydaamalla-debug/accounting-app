@@ -1,0 +1,103 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// نموذج الشركة
+model Company {
+  id              String   @id @default(cuid())
+  name            String   // اسم الشركة
+  nameEn          String?  // الاسم بالإنجليزية
+  taxNumber       String?  // الرقم الضريبي
+  commercialReg   String?  // السجل التجاري
+  address         String?  // العنوان
+  phone           String?  // الهاتف
+  email           String?  // البريد الإلكتروني
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  
+  accounts        Account[]
+  trialBalanceItems TrialBalanceItem[]
+  accountingPeriods AccountingPeriod[]
+}
+
+// نموذج الفترة المحاسبية
+model AccountingPeriod {
+  id              String   @id @default(cuid())
+  companyId       String
+  name            String   // اسم الفترة (مثال: السنة المالية 2024)
+  startDate       DateTime // تاريخ البداية
+  endDate         DateTime // تاريخ النهاية
+  isClosed        Boolean  @default(false) // هل الفترة مغلقة
+  isCurrent       Boolean  @default(false) // هل الفترة الحالية
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  
+  company         Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  trialBalanceItems TrialBalanceItem[]
+  
+  @@index([companyId])
+}
+
+// نموذج الحساب المحاسبي (شجرة الحسابات)
+model Account {
+  id              String   @id @default(cuid())
+  companyId       String
+  code            String   // رقم الحساب (IFRS)
+  name            String   // اسم الحساب بالعربية
+  nameEn          String?  // اسم الحساب بالإنجليزية
+  parentId        String?  // الحساب الأب
+  accountType     String   // نوع الحساب: ASSET, LIABILITY, EQUITY, REVENUE, EXPENSE
+  subType         String?  // النوع الفرعي: CURRENT, NON_CURRENT
+  level           Int      @default(1) // مستوى الحساب
+  isLeaf          Boolean  @default(false) // هل حساب فرعي (يقبل قيود)
+  isActive        Boolean  @default(true)
+  normalBalance   String   @default("DEBIT") // رصيد طبيعي: DEBIT, CREDIT
+  description     String?  // الوصف
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  
+  company         Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  parent          Account? @relation("AccountHierarchy", fields: [parentId], references: [id], onDelete: SetNull)
+  children        Account[] @relation("AccountHierarchy")
+  trialBalanceItems TrialBalanceItem[]
+  
+  @@unique([companyId, code])
+  @@index([companyId])
+  @@index([companyId, accountType])
+  @@index([parentId])
+}
+
+// نموذج بند ميزان المراجعة
+model TrialBalanceItem {
+  id              String   @id @default(cuid())
+  companyId       String
+  periodId        String
+  accountId       String
+  openingDebit    Decimal  @default(0) // رصيد أول المدة مدين
+  openingCredit   Decimal  @default(0) // رصيد أول المدة دائن
+  periodDebit     Decimal  @default(0) // حركة المدة مدين
+  periodCredit    Decimal  @default(0) // حركة المدة دائن
+  closingDebit    Decimal  @default(0) // رصيد نهاية المدة مدين
+  closingCredit   Decimal  @default(0) // رصيد نهاية المدة دائن
+  notes           String?  // ملاحظات
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  
+  company         Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  period          AccountingPeriod @relation(fields: [periodId], references: [id], onDelete: Cascade)
+  account         Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  
+  @@unique([companyId, periodId, accountId])
+  @@index([companyId])
+  @@index([periodId])
+  @@index([accountId])
+}
